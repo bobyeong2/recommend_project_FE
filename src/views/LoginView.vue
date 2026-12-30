@@ -32,7 +32,12 @@
           </div>
 
           <div class="mb-6">
-            <label class="block text-xs font-medium text-text-secondary mb-1.5">비밀번호</label>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-medium text-text-secondary">비밀번호</label>
+              <RouterLink to="/forgot-password" class="text-xs text-text-muted hover:text-accent">
+                비밀번호를 잊으셨나요?
+              </RouterLink>
+            </div>
             <input
               v-model="password"
               type="password"

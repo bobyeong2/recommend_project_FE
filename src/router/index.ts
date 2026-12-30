@@ -21,6 +21,20 @@ const routes = [
     meta: { requiresGuest: true }
   },
   {
+    path: '/forgot-password',
+    component: () => import('../views/ForgotPasswordView.vue'),
+    meta: { requiresGuest: true }
+  },
+  {
+    // 로그인 여부와 무관하게 접근 가능 (이메일 링크를 통해 들어옴)
+    path: '/reset-password',
+    component: () => import('../views/ResetPasswordView.vue'),
+  },
+  {
+    path: '/verify-email',
+    component: () => import('../views/VerifyEmailView.vue'),
+  },
+  {
     path: '/movies',
     component: () => import('../views/MovieListView.vue'),
     meta: { requiresAuth: true }   // 로그인한 사용자만 접근 가능
