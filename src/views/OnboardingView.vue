@@ -52,7 +52,7 @@
               :key="star"
               type="button"
               @click="rate(movie.id, star)"
-              :disabled="!isReady || pendingIds.has(movie.id)"
+              :disabled="!isReady || isFinishing || pendingSaves.has(movie.id)"
               :aria-label="`${movie.title} ${star * 2}점 주기`"
               class="text-xl leading-none disabled:opacity-50"
               :class="(myRatings[movie.id] ?? 0) >= star * 2 ? 'text-accent' : 'text-text-muted hover:text-accent'"
@@ -68,9 +68,10 @@
       <button
         type="button"
         @click="finish"
-        class="bg-accent text-surface font-semibold px-8 py-3 rounded-lg text-sm hover:bg-accent-hover"
+        :disabled="isFinishing"
+        class="bg-accent text-surface font-semibold px-8 py-3 rounded-lg text-sm hover:bg-accent-hover disabled:opacity-50"
       >
-        완료하고 영화 보러 가기
+        {{ pendingSaves.size ? '평점 저장 중...' : '완료하고 영화 보러 가기' }}
       </button>
     </div>
   </div>
@@ -90,13 +91,15 @@ const recommendStore = useRecommendStore()
 const movies = ref<Movie[]>([])
 const isLoading = ref(false)
 const error = ref('')
-const saveError = ref('')
+const failedIds = ref(new Set<number>())
+const saveError = computed(() => failedIds.value.size ? '평점 저장에 실패했습니다. 다시 시도해주세요' : '')
 
 // movie_id -> 등록된 평점(1~10). 별점을 몇 개 채워서 보여줄지 계산하는 데 씀
 const myRatings = ref<Record<number, number>>({})
 // movie_id -> 그 영화의 실제 평점 레코드 id (수정 시 필요)
 const myRatingIds = ref<Record<number, number>>({})
-const pendingIds = ref<Set<number>>(new Set())
+const pendingSaves = ref(new Map<number, Promise<void>>())
+const isFinishing = ref(false)
 
 // 영화 목록과 기존 평점(재방문 시 미리 채우기)이 둘 다 준비되기 전에는 별점 버튼을
 // 막아둠 - 그렇지 않으면 "이미 평가한 영화"를 다시 누를 때, 아직 myRatingIds가
@@ -136,11 +139,16 @@ const fetchMovies = async () => {
 // 별 개수(1~5)를 1~10 평점으로 환산 (2점 단위)
 const starsToRating = (stars: number) => stars * 2
 
-const rate = async (movieId: number, stars: number) => {
-  if (!isReady.value || pendingIds.value.has(movieId)) return
-  pendingIds.value.add(movieId)
-  saveError.value = ''
+const rate = (movieId: number, stars: number) => {
+  if (!isReady.value || isFinishing.value || pendingSaves.value.has(movieId)) return
+  const save = saveRating(movieId, stars).finally(() => {
+    pendingSaves.value.delete(movieId)
+  })
+  pendingSaves.value.set(movieId, save)
+  return save
+}
 
+const saveRating = async (movieId: number, stars: number) => {
   const rating = starsToRating(stars)
   const previousRating = myRatings.value[movieId]
   myRatings.value = { ...myRatings.value, [movieId]: rating } // 낙관적 업데이트
@@ -154,9 +162,10 @@ const rate = async (movieId: number, stars: number) => {
       myRatingIds.value = { ...myRatingIds.value, [movieId]: created.id }
     }
     recommendStore.markNeedsRefresh()
+    failedIds.value.delete(movieId)
   } catch (e) {
     console.error('평점 등록 실패:', e)
-    saveError.value = '평점 저장에 실패했습니다. 다시 시도해주세요'
+    failedIds.value.add(movieId)
     // 되돌림
     const rolledBack = { ...myRatings.value }
     if (previousRating === undefined) {
@@ -165,8 +174,6 @@ const rate = async (movieId: number, stars: number) => {
       rolledBack[movieId] = previousRating
     }
     myRatings.value = rolledBack
-  } finally {
-    pendingIds.value.delete(movieId)
   }
 }
 
@@ -174,8 +181,15 @@ const skip = () => {
   router.push('/movies')
 }
 
-const finish = () => {
-  router.push('/movies')
+const finish = async () => {
+  if (isFinishing.value) return
+  isFinishing.value = true
+  try {
+    await Promise.all(pendingSaves.value.values())
+    if (!saveError.value) await router.push('/movies')
+  } finally {
+    isFinishing.value = false
+  }
 }
 
 onMounted(() => {
