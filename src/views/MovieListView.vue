@@ -120,7 +120,7 @@
       <div v-show="!isSearching && !isLoading" class="text-center mt-8">
         <button
           @click="loadMore"
-          :disabled="isLoadingMore"
+          :disabled="isLoadingMore || !!searchQuery.trim() || !movies.length"
           class="bg-indigo-600 text-white px-6 py-2 rounded hover:bg-indigo-700 disabled:opacity-50"
         >
           {{ isLoadingMore ? '불러오는 중...' : '더 보기' }}
@@ -231,6 +231,8 @@ const fetchRecommendations = async () => {
 // === 영화 목록 함수 (기존 로직 유지) ===
 const fetchMovies = async () => {
   const requestId = ++moviesRequestId
+  isSearchPending.value = false
+  isLoadingMore.value = false
   isLoading.value = true
   try {
     const data = await getMovies(0, limit)
@@ -246,15 +248,18 @@ const fetchMovies = async () => {
 }
 
 const loadMore = async () => {
+  const requestId = moviesRequestId
   isLoadingMore.value = true
   try {
     const data = await getMovies(skip.value, limit)
+    if (requestId !== moviesRequestId) return
     movies.value = [...movies.value, ...data]
     skip.value += limit
   } catch (e) {
+    if (requestId !== moviesRequestId) return
     console.error('추가 로드 실패:', e)
   } finally {
-    isLoadingMore.value = false
+    if (requestId === moviesRequestId) isLoadingMore.value = false
   }
 }
 
@@ -268,6 +273,7 @@ const handleSearch = async () => {
   }
 
   const requestId = ++moviesRequestId
+  isLoadingMore.value = false
   isSearching.value = true
   // 이미 보여줄 결과가 있으면 그리드를 비우지 않고 그대로 둔 채 검색 중 표시만 함
   // (매 검색마다 "불러오는 중..."으로 전체를 갈아치우면 깜박이는 것처럼 보임)
