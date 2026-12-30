@@ -55,14 +55,14 @@ const refreshTokens = () => {
 // 비밀번호 입력 시에도 로그인 페이지가 리로드되며 에러 메시지가 사라지는 버그 방지)
 const SKIP_REFRESH_PATHS = ["/auth/login", "/auth/register"]
 
-const shouldSkipRefresh = (url?: string) =>
+export const shouldSkipRefresh = (url?: string) =>
     !!url && SKIP_REFRESH_PATHS.some((path) => url.includes(path))
 
 // 요청 바디에 refresh_token이 포함돼 있으면(예: 로그아웃) 최신 토큰으로 갱신함.
 // 그렇지 않으면, 재시도 시점에 요청이 들고 있던 refresh_token이 방금 로테이션으로
 // 폐기된 토큰이라 "로그아웃했는데 새로 발급된 refresh token은 여전히 살아있는"
 // 상태가 될 수 있었음 (과거 버그)
-const withFreshRefreshToken = (data: unknown, newRefreshToken: string): unknown => {
+export const withFreshRefreshToken = (data: unknown, newRefreshToken: string): unknown => {
     if (typeof data === "string") {
         try {
             const parsed = JSON.parse(data)

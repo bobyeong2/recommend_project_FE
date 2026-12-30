@@ -1,4 +1,6 @@
-import { defineConfig } from 'vite'
+// vitest/config의 defineConfig는 vite의 defineConfig를 그대로 감싸면서 `test` 필드
+// 타입만 추가함 - 별도 vitest.config.ts를 두지 않고 이 파일 하나로 설정을 공유함
+import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
@@ -20,5 +22,9 @@ export default defineConfig({
       usePolling: true,
       interval: 300,
     },
+  },
+  test: {
+    environment: 'happy-dom',
+    globals: true,
   },
 })
