@@ -1,0 +1,14 @@
+services:
+  frontend:
+    build: .
+    container_name: bob_frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      # 이미지 빌드 시 npm ci가 만든 node_modules를, 위의 소스 바인드마운트가
+      # 덮어써서 사라지게 하지 않으려면 이 경로만 따로 anonymous volume으로
+      # 떼어내야 함 (recommend_project 백엔드의 .venv와 동일한 문제/해법)
+      - /app/node_modules
+    command: npm run dev -- --host 0.0.0.0
+    restart: unless-stopped
