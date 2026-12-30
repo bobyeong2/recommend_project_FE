@@ -138,15 +138,30 @@
         <p v-if="error" class="text-danger text-sm mt-4">{{ error }}</p>
       </div>
 
+      <section v-if="similarMovies.length" class="mt-10">
+        <h2 class="text-lg font-semibold text-text-primary mb-4">비슷한 영화</h2>
+        <div class="flex gap-4 overflow-x-auto pb-4">
+          <RouterLink
+            v-for="similar in similarMovies"
+            :key="similar.id"
+            :to="`/movies/${similar.id}`"
+            class="w-[180px] shrink-0"
+          >
+            <MovieCard :movie="similar" />
+          </RouterLink>
+        </div>
+      </section>
+
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import type { Movie, Rating } from '../types'
-import { getMovie } from '../api/movies'
+import { getMovie, getSimilarMovies } from '../api/movies'
+import MovieCard from '../components/MovieCard.vue'
 import { getMyRatingForMovie, createRating, updateRating, deleteRating } from '../api/ratings'
 import { useRecommendStore } from '../stores/recommendation'
 
@@ -154,21 +169,33 @@ const route = useRoute()
 const recommendStore = useRecommendStore()
 
 const movie = ref<Movie | null>(null)
+const similarMovies = ref<Movie[]>([])
 const myRating = ref<Rating | null>(null)
 const newRating = ref<number>(5)
 const isLoading = ref(false)
 const isSubmitting = ref(false)
 const error = ref('')
 
-const fetchData = async () => {
+const fetchData = async (id: number) => {
   isLoading.value = true
-  const id = Number(route.params.id)
+  movie.value = null
+  myRating.value = null
+  newRating.value = 5
+  error.value = ''
+  similarMovies.value = []
+
+  getSimilarMovies(id).then(results => {
+    if (id === Number(route.params.id)) similarMovies.value = results
+  }).catch(() => {
+    // Similar movies are optional.
+  })
 
   const [movieResult, ratingResult] = await Promise.allSettled([
     getMovie(id),
     getMyRatingForMovie(id),
   ])
 
+  if (id !== Number(route.params.id)) return
   if (movieResult.status === 'fulfilled') {
     movie.value = movieResult.value
   }
@@ -230,7 +257,7 @@ const handleDelete = async () => {
   }
 }
 
-onMounted(() => {
-  fetchData()
-})
+watch(() => route.params.id, id => {
+  if (id) void fetchData(Number(id))
+}, { immediate: true })
 </script>

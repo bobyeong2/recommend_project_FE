@@ -15,6 +15,13 @@ export const getMovies = async (skip = 0, limit = 20): Promise<Movie[]> => {
     return response.data
 }
 
+export const getSimilarMovies = async (movieId: number, limit = 10): Promise<Movie[]> => {
+    const response = await apiClient.get<Movie[]>(`/api/v1/movies/${movieId}/similar`, {
+        params: { limit }
+    })
+    return response.data
+}
+
 export const getMovie = async (id: number): Promise<Movie> => {
     const response = await apiClient.get<Movie>(`/api/v1/movies/${id}`)
     return response.data

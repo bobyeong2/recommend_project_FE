@@ -61,6 +61,7 @@
           :key="item.movie_id"
           :item="item"
           @click="goToDetail(item.movie_id)"
+          @dismissed="notInterested.dismiss"
         />
       </div>
     </section>
@@ -137,6 +138,7 @@ import { getMyRecommendations } from '../api/recommendations'
 import { getMyRatings } from '../api/ratings'
 import { getTrending } from '../api/trending'
 import { useRecommendStore } from '../stores/recommendation'
+import { useNotInterestedStore } from '../stores/notInterested'
 import MovieCard from '../components/MovieCard.vue'
 import RecommendCard from '../components/RecommendCard.vue'
 import TrendingCard from '../components/TrendingCard.vue'
@@ -180,7 +182,12 @@ const goToTrendingDetail = (item: TrendingItem) => {
 }
 
 // === 추천 관련 상태 ===
-const recommendations = ref<RecommendationItem[]>([])
+const notInterested = useNotInterestedStore()
+const fetchedRecommendations = ref<RecommendationItem[]>([])
+// Keep the original order so a failed dismissal restores the card in place.
+const recommendations = computed(() =>
+  fetchedRecommendations.value.filter(item => !notInterested.has(item.movie_id))
+)
 const isRecLoading = ref(false)
 const ratingCount = ref(0)
 
@@ -212,7 +219,7 @@ const fetchRecommendations = async () => {
     ])
 
     if (recResult.status === 'fulfilled') {
-      recommendations.value = recResult.value.recommendations
+      fetchedRecommendations.value = recResult.value.recommendations
     }
 
     if (ratingsResult.status === 'fulfilled') {

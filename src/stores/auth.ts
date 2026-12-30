@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { useNotInterestedStore } from './notInterested'
 import { ref, computed } from 'vue'
 import type { User } from '../types'
 import { login as loginApi, register as registerApi, getMe, logout as logoutApi } from '../api/auth'
@@ -52,6 +53,7 @@ export const useAuthStore = defineStore('auth', () => {
       // finally: try/catch 결과와 상관없이 항상 실행됩니다
       user.value = null
       token.value = null
+      useNotInterestedStore().clear()
       localStorage.removeItem('access_token')
       localStorage.removeItem('refresh_token')
     }
@@ -62,6 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
   const fetchUser = async () => {
     try {
       user.value = await getMe()
+      void useNotInterestedStore().fetchIds()
     } catch {
       // 토큰이 유효하지 않으면 로그아웃 처리
       await logout()
