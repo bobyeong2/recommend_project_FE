@@ -80,17 +80,23 @@
       <h2 class="text-xl font-bold text-gray-800 mb-4">전체 영화</h2>
 
       <!-- 검색창 -->
-      <div class="mb-6">
+      <div class="mb-6 relative">
         <input
           v-model="searchQuery"
-          @input="handleSearch"
+          @input="handleSearchInput"
           type="text"
           placeholder="영화 제목을 검색하세요"
           class="w-full border border-gray-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400"
         />
+        <span
+          v-if="isSearchPending"
+          class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400"
+        >
+          검색 중…
+        </span>
       </div>
 
-      <!-- 로딩 상태 -->
+      <!-- 로딩 상태 (최초 로드 시에만 표시 - 검색 중엔 이전 결과를 그대로 보여줘서 깜박임 방지) -->
       <div v-if="isLoading" class="text-center py-12 text-gray-500">
         불러오는 중...
       </div>
@@ -194,11 +200,15 @@ const ratingCount = ref(0)
 // === 영화 목록 관련 상태 ===
 const movies = ref<Movie[]>([])
 const isLoading = ref(false)
+const isSearchPending = ref(false)
 const isLoadingMore = ref(false)
 const isSearching = ref(false)
 const searchQuery = ref('')
 const skip = ref(0)
 const limit = 20
+// 검색/목록 조회가 뒤섞여 늦게 보낸 요청의 응답이 먼저 보낸 요청보다 먼저
+// 도착해도 오래된 결과로 덮어쓰지 않도록 막는 세대 번호 (trendingRequestId와 동일 패턴)
+let moviesRequestId = 0
 
 // 추천 전략 텍스트 (평점 개수에 따라 달라짐)
 const strategyText = computed(() => {
@@ -234,15 +244,18 @@ const fetchRecommendations = async () => {
 
 // === 영화 목록 함수 (기존 로직 유지) ===
 const fetchMovies = async () => {
+  const requestId = ++moviesRequestId
   isLoading.value = true
   try {
     const data = await getMovies(0, limit)
+    if (requestId !== moviesRequestId) return
     movies.value = data
     skip.value = limit
   } catch (e) {
+    if (requestId !== moviesRequestId) return
     console.error('영화 목록 로드 실패:', e)
   } finally {
-    isLoading.value = false
+    if (requestId === moviesRequestId) isLoading.value = false
   }
 }
 
@@ -260,21 +273,41 @@ const loadMore = async () => {
 }
 
 const handleSearch = async () => {
-  if (!searchQuery.value.trim()) {
+  const query = searchQuery.value.trim()
+
+  if (!query) {
     isSearching.value = false
     await fetchMovies()
     return
   }
 
+  const requestId = ++moviesRequestId
   isSearching.value = true
-  isLoading.value = true
+  // 이미 보여줄 결과가 있으면 그리드를 비우지 않고 그대로 둔 채 검색 중 표시만 함
+  // (매 검색마다 "불러오는 중..."으로 전체를 갈아치우면 깜박이는 것처럼 보임)
+  if (movies.value.length === 0) isLoading.value = true
+  isSearchPending.value = true
   try {
-    movies.value = await searchMovies(searchQuery.value)
+    const data = await searchMovies(query)
+    if (requestId !== moviesRequestId) return
+    movies.value = data
+    skip.value = limit
   } catch (e) {
+    if (requestId !== moviesRequestId) return
     console.error('검색 실패:', e)
   } finally {
-    isLoading.value = false
+    if (requestId === moviesRequestId) {
+      isLoading.value = false
+      isSearchPending.value = false
+    }
   }
+}
+
+// 타이핑마다 바로 요청을 보내면 과도하게 많은 요청과 깜박임이 발생하므로 200ms 디바운스함
+let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined
+const handleSearchInput = () => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  searchDebounceTimer = setTimeout(handleSearch, 200)
 }
 
 const goToDetail = (id: number) => {
