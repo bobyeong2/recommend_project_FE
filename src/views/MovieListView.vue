@@ -1,6 +1,38 @@
 <template>
   <div>
 
+    <section class="mb-10">
+      <div class="flex flex-wrap items-center gap-3 mb-4">
+        <h2 class="text-xl font-bold text-gray-800">🔥 지금 뜨는 영화</h2>
+        <div class="flex rounded-lg bg-gray-100 p-1" role="group" aria-label="트렌딩 기간">
+          <button
+            v-for="period in trendingPeriods"
+            :key="period"
+            type="button"
+            class="rounded-md px-3 py-1 text-sm font-semibold"
+            :class="trendingWindow === period ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-200'"
+            :aria-pressed="trendingWindow === period"
+            @click="fetchTrending(period)"
+          >
+            {{ period === 'day' ? '오늘' : '이번 주' }}
+          </button>
+        </div>
+        <p class="ml-auto text-xs text-gray-400">전 세계 {{ trendingWindow === 'day' ? '일간' : '주간' }} 트렌드 (TMDB)</p>
+      </div>
+      <p v-if="trendingStatus === 'loading'" role="status">트렌딩 정보를 불러오는 중입니다…</p>
+      <p v-else-if="trendingStatus === 'error'" role="alert">트렌딩 정보를 불러오지 못했습니다.</p>
+      <p v-else-if="!trendingItems.length" role="status">해당 기간에 뜨는 영화가 없습니다.</p>
+      <div v-else class="flex gap-4 overflow-x-auto pb-4">
+        <TrendingCard
+          v-for="item in trendingItems"
+          :key="item.tmdb_id"
+          :item="item"
+          @click="goToTrendingDetail(item)"
+        />
+      </div>
+      <p class="text-[10px] text-gray-400 mt-1">{{ trendingAttribution }}</p>
+    </section>
+
     <!-- 추천 섹션 -->
     <!-- 로그인했고, 추천 데이터가 있을 때만 표시 -->
     <section v-if="recommendations.length > 0" class="mb-10">
@@ -99,16 +131,53 @@
 // watch = 특정 반응형 변수의 변화를 감시
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import type { Movie, RecommendationItem } from '../types'
+import type { Movie, RecommendationItem, TrendingItem, TrendingTimeWindow } from '../types'
 import { getMovies, searchMovies } from '../api/movies'
 import { getMyRecommendations } from '../api/recommendations'
 import { getMyRatings } from '../api/ratings'
+import { getTrending } from '../api/trending'
 import { useRecommendStore } from '../stores/recommendation'
 import MovieCard from '../components/MovieCard.vue'
 import RecommendCard from '../components/RecommendCard.vue'
+import TrendingCard from '../components/TrendingCard.vue'
 
 const router = useRouter()
 const recommendStore = useRecommendStore()
+
+// === 트렌딩 관련 상태 ===
+const trendingItems = ref<TrendingItem[]>([])
+const trendingAttribution = ref('')
+
+const trendingPeriods: TrendingTimeWindow[] = ['day', 'week']
+const trendingWindow = ref<TrendingTimeWindow>('week')
+const trendingStatus = ref<'loading' | 'ready' | 'error'>('loading')
+let trendingRequestId = 0
+
+const fetchTrending = async (period = trendingWindow.value) => {
+  const requestId = ++trendingRequestId
+  trendingWindow.value = period
+  trendingStatus.value = 'loading'
+  trendingAttribution.value = ''
+  try {
+    const data = await getTrending(period)
+    if (requestId !== trendingRequestId) return
+    trendingItems.value = data.items
+    trendingAttribution.value = data.attribution
+    trendingStatus.value = 'ready'
+  } catch (e) {
+    if (requestId !== trendingRequestId) return
+    trendingStatus.value = 'error'
+    // TMDB 연동이 아직 안 됐거나(API 키 미설정) 장애여도 나머지 화면에는 영향 없게 함
+    console.error('트렌딩 로드 실패:', e)
+  }
+}
+
+const goToTrendingDetail = (item: TrendingItem) => {
+  if (item.movie_id) {
+    router.push(`/movies/${item.movie_id}`)
+  }
+  // DB에 매칭된 영화가 없으면 (TMDB 전용) 상세 페이지로 이동하지 않음
+}
 
 // === 추천 관련 상태 ===
 const recommendations = ref<RecommendationItem[]>([])
@@ -213,8 +282,9 @@ watch(() => recommendStore.needsRefresh, (val) => {
   }
 })
 
-// 페이지 진입 시 추천 + 영화 목록 동시 로드
+// 페이지 진입 시 트렌딩 + 추천 + 영화 목록 동시 로드
 onMounted(() => {
+  fetchTrending()
   fetchRecommendations()
   fetchMovies()
 })

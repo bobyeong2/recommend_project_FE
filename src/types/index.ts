@@ -83,3 +83,26 @@ export interface RecommendationResponse {
   user_id: number
   recommendations: RecommendationItem[]
 }
+
+export type TrendingTimeWindow = 'day' | 'week'
+
+// 🔥 TMDB 트렌딩 영화 1건
+// poster_path는 TMDB 상대 경로("/abc123.jpg")라서, Movie.poster_path(완전한 URL)와 다르게
+// 화면에 보여줄 땐 TMDB 이미지 베이스 URL을 앞에 붙여야 함 (TrendingCard.vue에서 처리)
+export interface TrendingItem {
+  tmdb_id: number
+  title: string
+  original_title: string | null
+  overview: string | null
+  poster_path: string | null
+  release_date: string | null
+  vote_average: number | null
+  popularity: number | null
+  movie_id: number | null   // 우리 DB에 매칭된 영화가 있으면 채워짐
+}
+
+export interface TrendingResponse {
+  time_window: TrendingTimeWindow
+  items: TrendingItem[]
+  attribution: string
+}
