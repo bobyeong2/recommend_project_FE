@@ -117,7 +117,7 @@ const handleSubmit = async () => {
 
   try {
     await authStore.register(email.value, username.value, password.value)
-    router.push('/movies')
+    router.push('/onboarding')
   } catch (e: unknown) {
     if (e instanceof Error) {
       error.value = '회원가입에 실패했습니다. 입력값을 확인해주세요'
