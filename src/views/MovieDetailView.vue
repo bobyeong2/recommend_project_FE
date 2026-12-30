@@ -37,23 +37,9 @@
 
         <!-- Movie info -->
         <div class="flex-1">
-          <div class="flex items-start gap-3 mb-1">
-            <h1 class="text-3xl font-bold text-text-primary">
-              {{ movie.title }}
-            </h1>
-            <button
-              type="button"
-              @click="handleToggleWatchlist"
-              :disabled="movie ? watchlistStore.isPending(movie.id) : true"
-              :aria-pressed="isWatchlisted"
-              class="text-sm font-medium px-3 py-1.5 rounded-lg border disabled:opacity-50 mt-1"
-              :class="isWatchlisted
-                ? 'border-danger/30 bg-danger/10 text-danger'
-                : 'border-border-subtle text-text-secondary hover:border-danger/30 hover:text-danger'"
-            >
-              {{ isWatchlisted ? '♥ 찜 해제' : '♡ 찜하기' }}
-            </button>
-          </div>
+          <h1 class="mb-1 text-3xl font-bold text-text-primary">
+            {{ movie.title }}
+          </h1>
 
           <p v-if="movie.original_title" class="text-text-muted text-sm mb-5">
             {{ movie.original_title }}
@@ -171,18 +157,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
+import { ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import type { Movie, Rating } from '../types'
 import { getMovie, getSimilarMovies } from '../api/movies'
 import MovieCard from '../components/MovieCard.vue'
 import { getMyRatingForMovie, createRating, updateRating, deleteRating } from '../api/ratings'
 import { useRecommendStore } from '../stores/recommendation'
-import { useWatchlistStore } from '../stores/watchlist'
 
 const route = useRoute()
 const recommendStore = useRecommendStore()
-const watchlistStore = useWatchlistStore()
 
 const movie = ref<Movie | null>(null)
 const similarMovies = ref<Movie[]>([])
@@ -191,17 +175,6 @@ const newRating = ref<number>(5)
 const isLoading = ref(false)
 const isSubmitting = ref(false)
 const error = ref('')
-
-const isWatchlisted = computed(() => movie.value != null && watchlistStore.has(movie.value.id))
-
-const handleToggleWatchlist = async () => {
-  if (!movie.value) return
-  try {
-    await watchlistStore.toggle(movie.value.id)
-  } catch (e) {
-    console.error('찜 토글 실패:', e)
-  }
-}
 
 const fetchData = async (id: number) => {
   isLoading.value = true
