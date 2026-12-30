@@ -84,6 +84,17 @@ export interface RecommendationResponse {
   recommendations: RecommendationItem[]
 }
 
+// 🔍 영화 목록/검색 필터 (장르, 연도, 정렬 기준)
+export type MovieSortBy = 'popularity' | 'release_date' | 'rating' | 'title'
+
+export interface MovieFilters {
+  genre?: string
+  year_from?: number
+  year_to?: number
+  sort_by?: MovieSortBy
+  order?: 'asc' | 'desc'
+}
+
 export type TrendingTimeWindow = 'day' | 'week'
 
 // 🔥 TMDB 트렌딩 영화 1건
