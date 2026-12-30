@@ -35,6 +35,11 @@ const routes = [
     component: () => import('../views/VerifyEmailView.vue'),
   },
   {
+    path: '/onboarding',
+    component: () => import('../views/OnboardingView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/movies',
     component: () => import('../views/MovieListView.vue'),
     meta: { requiresAuth: true }   // 로그인한 사용자만 접근 가능

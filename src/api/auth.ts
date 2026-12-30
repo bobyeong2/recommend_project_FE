@@ -39,11 +39,13 @@ export const getMe = async (): Promise<User> => {
 }
 
 // 로그아웃
-// 백엔드에 로그아웃 요청
+// 백엔드에 로그아웃 요청 (refresh_token도 함께 보내야 서버가 그것도 무효화함 -
+// 안 보내면 access token만 blacklist되고 refresh token은 만료 시한까지 유효하게 남음)
 // 클라이언트 토큰삭제 -> store에서 처리함
 
 export const logout = async (): Promise<void> => {
-    await apiClient.post('/api/v1/auth/logout')
+    const refresh_token = localStorage.getItem('refresh_token')
+    await apiClient.post('/api/v1/auth/logout', refresh_token ? { refresh_token } : {})
 }
 
 // 비밀번호 재설정 요청 (이메일로 링크 발송) - 가입 여부와 무관하게 항상 같은

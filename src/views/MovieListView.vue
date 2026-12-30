@@ -134,7 +134,6 @@ import { useRouter } from 'vue-router'
 import type { Movie, RecommendationItem, TrendingItem, TrendingTimeWindow } from '../types'
 import { getMovies, searchMovies } from '../api/movies'
 import { getMyRecommendations } from '../api/recommendations'
-import { getMyRatings } from '../api/ratings'
 import { getTrending } from '../api/trending'
 import { useRecommendStore } from '../stores/recommendation'
 import MovieCard from '../components/MovieCard.vue'
@@ -182,7 +181,6 @@ const goToTrendingDetail = (item: TrendingItem) => {
 // === 추천 관련 상태 ===
 const recommendations = ref<RecommendationItem[]>([])
 const isRecLoading = ref(false)
-const ratingCount = ref(0)
 
 // === 영화 목록 관련 상태 ===
 const movies = ref<Movie[]>([])
@@ -193,31 +191,19 @@ const searchQuery = ref('')
 const skip = ref(0)
 const limit = 20
 
-// 추천 전략 텍스트 (평점 개수에 따라 달라짐)
+// 추천 전략 텍스트: 평점 개수로 추측하지 않고, 백엔드가 실제로 적용한 전략의
+// reason 문장을 그대로 사용함 (평점 개수만으로는 NCF 임베딩 보유 여부 같은
+// 백엔드 판단 기준을 프론트가 알 수 없어 실제 전략과 어긋날 수 있었음)
 const strategyText = computed(() => {
-  if (ratingCount.value === 0) return '인기 영화를 추천합니다'
-  if (ratingCount.value <= 4) return `장르 기반 추천 (평점 ${ratingCount.value}개 반영)`
-  return `AI 하이브리드 추천 (평점 ${ratingCount.value}개 반영)`
+  return recommendations.value[0]?.reason ?? '맞춤 추천을 계산 중입니다'
 })
 
 // === 추천 함수 ===
 const fetchRecommendations = async () => {
   isRecLoading.value = true
   try {
-    // 추천 결과와 평점 개수를 동시 요청
-    // Promise.allSettled = 하나가 실패해도 나머지 결과를 받을 수 있습니다
-    const [recResult, ratingsResult] = await Promise.allSettled([
-      getMyRecommendations(10),
-      getMyRatings()
-    ])
-
-    if (recResult.status === 'fulfilled') {
-      recommendations.value = recResult.value.recommendations
-    }
-
-    if (ratingsResult.status === 'fulfilled') {
-      ratingCount.value = ratingsResult.value.length
-    }
+    const result = await getMyRecommendations(10)
+    recommendations.value = result.recommendations
   } catch (e) {
     console.error('추천 로드 실패:', e)
   } finally {
