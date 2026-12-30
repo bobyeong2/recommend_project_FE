@@ -51,18 +51,18 @@ const props = defineProps<{
   item: RecommendationItem
 }>()
 
+// 배지에는 백엔드가 실제로 내려주는 strategy 식별자(popular/content_based/hybrid)로
+// 매칭함. reason은 한국어 설명 문장이라 switch 비교 대상이 될 수 없었음(과거 버그).
 const reasonText = computed(() => {
-  switch (props.item.reason) {
-    case 'ncf_prediction':
-      return '평점 패턴 기반'
+  switch (props.item.strategy) {
     case 'popular':
       return '인기 영화'
     case 'content_based':
       return '장르 유사'
     case 'hybrid':
-      return 'AI 추천'
+      return 'AI 하이브리드'
     default:
-      return '맞춤 추천'
+      return props.item.reason ?? '맞춤 추천'
   }
 })
 </script>

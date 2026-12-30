@@ -34,3 +34,9 @@ export const searchMovies = async(q: string, limit = 20): Promise<Movie[]> => {
     })
     return response.data
 }
+
+// 콜드스타트 온보딩용 - 장르별 인기 영화 (최대 12개)
+export const getOnboardingMovies = async (): Promise<Movie[]> => {
+    const response = await apiClient.get<Movie[]>("/api/v1/movies/onboarding")
+    return response.data
+}

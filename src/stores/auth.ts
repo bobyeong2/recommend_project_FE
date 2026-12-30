@@ -3,6 +3,7 @@ import { useNotInterestedStore } from './notInterested'
 import { ref, computed } from 'vue'
 import type { User } from '../types'
 import { login as loginApi, register as registerApi, getMe, logout as logoutApi } from '../api/auth'
+import { useWatchlistStore } from './watchlist'
 
 // defineStore('스토어이름', 함수)
 // 스토어 이름은 앱 전체에서 고유해야 합니다
@@ -33,7 +34,7 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem('access_token', response.access_token)
     localStorage.setItem('refresh_token', response.refresh_token)
 
-    await fetchUser()
+    await fetchUser() // fetchUser 안에서 찜 목록도 같이 불러옴
   }
 
   // 회원가입
@@ -56,6 +57,7 @@ export const useAuthStore = defineStore('auth', () => {
       useNotInterestedStore().clear()
       localStorage.removeItem('access_token')
       localStorage.removeItem('refresh_token')
+      useWatchlistStore().clear()
     }
   }
 
@@ -65,6 +67,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       user.value = await getMe()
       void useNotInterestedStore().fetchIds()
+      useWatchlistStore().fetchIds()
     } catch {
       // 토큰이 유효하지 않으면 로그아웃 처리
       await logout()
