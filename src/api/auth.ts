@@ -48,5 +48,31 @@ export const logout = async (): Promise<void> => {
     await apiClient.post('/api/v1/auth/logout', refresh_token ? { refresh_token } : {})
 }
 
+// 비밀번호 재설정 요청 (이메일로 링크 발송) - 가입 여부와 무관하게 항상 같은
+// 메시지가 오므로, 응답을 성공/실패로 구분해 보여주지 않음
+export const requestPasswordReset = async (email: string): Promise<{ message: string }> => {
+    const response = await apiClient.post('/api/v1/auth/password-reset/request', { email })
+    return response.data
+}
+
+export const confirmPasswordReset = async (
+    token: string,
+    new_password: string
+): Promise<{ message: string }> => {
+    const response = await apiClient.post('/api/v1/auth/password-reset/confirm', { token, new_password })
+    return response.data
+}
+
+// 이메일 인증 메일 재전송 (로그인 필요)
+export const requestEmailVerification = async (): Promise<{ message: string }> => {
+    const response = await apiClient.post('/api/v1/auth/email-verify/request')
+    return response.data
+}
+
+export const confirmEmailVerification = async (token: string): Promise<{ message: string }> => {
+    const response = await apiClient.post('/api/v1/auth/email-verify/confirm', { token })
+    return response.data
+}
+
 
 

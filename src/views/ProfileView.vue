@@ -9,7 +9,26 @@
       <div class="grid grid-cols-2 gap-y-5 mb-7">
         <div>
           <p class="text-xs text-text-muted mb-1">이메일</p>
-          <p class="text-sm text-text-primary">{{ authStore.user?.email }}</p>
+          <p class="text-sm text-text-primary flex items-center gap-1.5">
+            {{ authStore.user?.email }}
+            <span
+              v-if="authStore.user?.is_verified"
+              class="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-success/10 text-success"
+            >인증됨</span>
+            <span
+              v-else
+              class="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-text-muted/20 text-text-muted"
+            >미인증</span>
+          </p>
+          <button
+            v-if="authStore.user && !authStore.user.is_verified"
+            type="button"
+            @click="handleRequestVerification"
+            :disabled="isSendingVerification || verificationSent"
+            class="text-xs text-accent hover:text-accent-hover mt-1 disabled:opacity-50"
+          >
+            {{ verificationSent ? '인증 메일을 보냈습니다' : (isSendingVerification ? '보내는 중...' : '인증 메일 보내기') }}
+          </button>
         </div>
         <div>
           <p class="text-xs text-text-muted mb-1">역할</p>
@@ -130,6 +149,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useWatchlistStore } from '../stores/watchlist'
 import { updateMyInfo } from '../api/users'
+import { requestEmailVerification } from '../api/auth'
 import { getWatchlist } from '../api/watchlist'
 import { getMyRatings } from '../api/ratings'
 import type { WatchlistItem, RatingWithMovie } from '../types'
@@ -143,6 +163,21 @@ const originalUsername = ref('')
 const isSaving = ref(false)
 const successMessage = ref('')
 const errorMessage = ref('')
+
+const isSendingVerification = ref(false)
+const verificationSent = ref(false)
+
+const handleRequestVerification = async () => {
+  isSendingVerification.value = true
+  try {
+    await requestEmailVerification()
+    verificationSent.value = true
+  } catch (e) {
+    console.error('인증 메일 요청 실패:', e)
+  } finally {
+    isSendingVerification.value = false
+  }
+}
 
 const watchlist = ref<WatchlistItem[]>([])
 const isWatchlistLoading = ref(false)
