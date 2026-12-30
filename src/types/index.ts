@@ -106,12 +106,3 @@ export interface TrendingResponse {
   items: TrendingItem[]
   attribution: string
 }
-
-// 🩷 찜(위시리스트) 1건
-export interface WatchlistItem {
-  movie_id: number
-  title: string
-  poster_path: string | null
-  genres: string[] | null
-  added_at: string | null
-}
