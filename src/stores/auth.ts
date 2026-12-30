@@ -1,3 +1,4 @@
+import { captureAuthSession, resetAuthSession } from '../api/client'
 import { defineStore } from 'pinia'
 import { useNotInterestedStore } from './notInterested'
 import { ref, computed } from 'vue'
@@ -29,6 +30,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     // 토큰을 상태(ref)와 브라우저 저장소(localStorage) 양쪽에 저장
     // ref: 화면 반응성을 위해 / localStorage: 새로고침 후에도 유지되도록
+    resetAuthSession()
     token.value = response.access_token
     localStorage.setItem('access_token', response.access_token)
     localStorage.setItem('refresh_token', response.refresh_token)
@@ -45,12 +47,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   // 로그아웃
   const logout = async () => {
+    const stillCurrent = captureAuthSession()
     try {
       await logoutApi()  // 백엔드에 로그아웃 요청
     } catch {
-      // 백엔드 요청 실패해도 클라이언트 토큰은 반드시 삭제
-    } finally {
-      // finally: try/catch 결과와 상관없이 항상 실행됩니다
+      // Local sign-out still applies if the server is unavailable.
+    }
+    if (stillCurrent()) {
+      resetAuthSession()
       user.value = null
       token.value = null
       useNotInterestedStore().clear()
@@ -62,12 +66,15 @@ export const useAuthStore = defineStore('auth', () => {
   // 사용자 정보 조회
   // 앱 시작 시 저장된 토큰으로 사용자 정보를 복원할 때 사용
   const fetchUser = async () => {
+    const stillCurrent = captureAuthSession()
     try {
-      user.value = await getMe()
+      const profile = await getMe()
+      if (!stillCurrent()) return
+      user.value = profile
       void useNotInterestedStore().fetchIds()
     } catch {
       // 토큰이 유효하지 않으면 로그아웃 처리
-      await logout()
+      if (stillCurrent()) await logout()
     }
   }
 

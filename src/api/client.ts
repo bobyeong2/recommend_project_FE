@@ -1,3 +1,4 @@
+import type { AuthToken } from '../types'
 import axios from 'axios'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000').replace(/\/+$/, '')
@@ -16,6 +17,9 @@ const apiClient = axios.create({
 // 역할 : localStorage에 저장된 JWT 토큰을 요청 헤더에 자동으로 붙여주기
 apiClient.interceptors.request.use(
     (config) => {
+        const request = config as typeof config & { _retry?: boolean; _session?: number }
+        if (request._retry) return config
+        request._session = session
         const token = localStorage.getItem("access_token")
 
         if (token) {
@@ -24,30 +28,56 @@ apiClient.interceptors.request.use(
         }
         return config
     },
-    (error) => Promise.reject(error)
+    (error) => { throw error },
+    { synchronous: true }
 )
 
 // 동시에 여러 요청이 401을 받아도 refresh는 단 한 번만 실행되도록 공유하는
 // in-flight 프라미스. refresh token이 1회용 로테이션이라, 각 요청이 독립적으로
 // refresh를 호출하면 먼저 도착한 요청만 성공하고 나머지는 이미 소비된 토큰으로
 // 실패 -> 불필요한 강제 로그아웃이 발생했음 (과거 버그)
-let refreshPromise: Promise<{ access_token: string; refresh_token: string }> | null = null
+let session = 0
+let rotation: { input: string; output: AuthToken } | null = null
+let refreshPromise: { input: string; promise: Promise<AuthToken | null> } | null = null
 
-const refreshTokens = () => {
-    if (!refreshPromise) {
-        const refreshToken = localStorage.getItem("refresh_token")
-        refreshPromise = axios
-            .post(`${API_BASE_URL}/api/v1/auth/refresh`, { refresh_token: refreshToken })
-            .then(({ data }) => {
-                localStorage.setItem("access_token", data.access_token)
-                localStorage.setItem("refresh_token", data.refresh_token)
-                return data
-            })
-            .finally(() => {
-                refreshPromise = null
-            })
-    }
-    return refreshPromise
+export const resetAuthSession = () => {
+    session++
+    rotation = null
+    refreshPromise = null
+}
+
+const isCurrent = (pair: AuthToken) =>
+    localStorage.getItem("access_token") === pair.access_token &&
+    localStorage.getItem("refresh_token") === pair.refresh_token
+
+export const captureAuthSession = () => {
+    const id = session
+    const access = localStorage.getItem("access_token")
+    const refresh = localStorage.getItem("refresh_token")
+    return () => id === session && (
+        (access === localStorage.getItem("access_token") && refresh === localStorage.getItem("refresh_token")) ||
+        (rotation?.input === access && isCurrent(rotation.output))
+    )
+}
+
+const refreshTokens = (input: string, refreshToken: string) => {
+    if (refreshPromise?.input === input) return refreshPromise.promise
+
+    const stillCurrent = captureAuthSession()
+    const promise: Promise<AuthToken | null> = axios
+        .post<AuthToken>(`${API_BASE_URL}/api/v1/auth/refresh`, { refresh_token: refreshToken })
+        .then(({ data }) => {
+            if (refreshPromise?.promise !== promise || !stillCurrent()) return null
+            localStorage.setItem("access_token", data.access_token)
+            localStorage.setItem("refresh_token", data.refresh_token)
+            rotation = { input, output: data }
+            return data
+        })
+        .finally(() => {
+            if (refreshPromise?.promise === promise) refreshPromise = null
+        })
+    refreshPromise = { input, promise }
+    return promise
 }
 
 // 로그인/회원가입은 "미인증 상태에서 자격 증명이 틀렸다"는 의미의 401을 정상적으로
@@ -100,37 +130,38 @@ apiClient.interceptors.response.use(
 
             const previousAuthHeader = originalRequest.headers?.Authorization
             const currentAccessToken = localStorage.getItem("access_token")
+            if (originalRequest._session !== session || !currentAccessToken) throw error
 
-            // 다른 요청이 이미 재발급을 끝내놓은 경우(늦게 도착한 401), 또 재발급을
-            // 시도하지 않고 최신 토큰으로 바로 재시도함
-            if (currentAccessToken && previousAuthHeader && previousAuthHeader !== `bearer ${currentAccessToken}`) {
-                originalRequest.headers.Authorization = `bearer ${currentAccessToken}`
+            const replay = (pair: AuthToken) => {
+                if (originalRequest._session !== session || !isCurrent(pair)) throw error
+                originalRequest.headers.Authorization = `bearer ${pair.access_token}`
+                originalRequest.data = withFreshRefreshToken(originalRequest.data, pair.refresh_token)
                 return apiClient(originalRequest)
             }
 
+            if (previousAuthHeader !== `bearer ${currentAccessToken}`) {
+                if (!rotation || previousAuthHeader !== `bearer ${rotation.input}`) throw error
+                return replay(rotation.output)
+            }
+
             const refreshToken = localStorage.getItem("refresh_token")
-
             if (refreshToken) {
+                const stillCurrent = captureAuthSession()
+                let pair: AuthToken | null
                 try {
-                    // 이미 진행 중인 refresh가 있으면 그 결과를 같이 기다림
-                    const data = await refreshTokens()
-
-                    // 실패했던 요청을 새 토큰으로 재시도
-                    originalRequest.headers.Authorization = `bearer ${data.access_token}`
-                    originalRequest.data = withFreshRefreshToken(originalRequest.data, data.refresh_token)
-                    return apiClient(originalRequest)
-                }
-                catch{
-                    // refresh token도 만료된 경우 -> 로그아웃
+                    pair = await refreshTokens(currentAccessToken, refreshToken)
+                } catch {
+                    if (!stillCurrent()) throw error
+                    resetAuthSession()
                     localStorage.removeItem("access_token")
                     localStorage.removeItem("refresh_token")
                     window.location.href = '/login'
+                    throw error
                 }
+                if (!pair) throw error
+                return replay(pair)
             }
-            else {
-                // refresh token이 없으면 로그인 페이지로 이동
-                window.location.href = '/login'
-            }
+            window.location.href = '/login'
         }
         return Promise.reject(error)
     }
