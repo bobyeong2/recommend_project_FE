@@ -8,7 +8,7 @@ const interests = vi.hoisted(() => ({ fetchIds: vi.fn(), clear: vi.fn() }))
 vi.mock('./notInterested', () => ({ useNotInterestedStore: () => interests }))
 
 const originalAdapter = client.defaults.adapter
-const tokens = { access_token: 'A', refresh_token: 'rA' }
+const tokens = { access_token: 'A', token_type: 'bearer' }
 const profile = { id: 2, username: 'current' }
 const dispatches: { url?: string, authorization: unknown, body: unknown }[] = []
 const redirect = vi.fn()
@@ -16,21 +16,21 @@ let mode: 'normal' | 'hold' | 'rotate' | 'offline'
 let finishMe: (success: boolean) => void
 
 beforeEach(() => {
-  vi.clearAllMocks()
   resetAuthSession()
+  vi.clearAllMocks()
   setActivePinia(createPinia())
-  const storage = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: storage.set.bind(storage),
-    removeItem: storage.delete.bind(storage),
-  })
+  vi.stubGlobal('localStorage', { setItem: vi.fn() })
   vi.stubGlobal('window', { location: { set href(url: string) { redirect(url) } } })
   mode = 'normal'
   dispatches.length = 0
-  vi.spyOn(axios, 'post').mockResolvedValue({ data: { access_token: 'B', refresh_token: 'rB' } })
+  vi.spyOn(axios, 'post').mockResolvedValue({ data: { access_token: 'B', token_type: 'bearer' } })
   client.defaults.adapter = async config => {
     const url = config.url
+    if (url?.endsWith('/login') || url?.endsWith('/logout')) {
+      expect(config.withCredentials).toBe(true)
+      expect(config.headers.get('X-CSRF-Guard')).toBe('1')
+      if (url.endsWith('/logout')) expect(config.data).toBeUndefined()
+    }
     dispatches.push({ url, authorization: config.headers.Authorization, body: config.data })
     const response = { config, status: 200, headers: {}, statusText: 'OK' }
     if (url === '/api/v1/auth/login') return { ...response, data: tokens }
@@ -53,6 +53,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  expect(localStorage.setItem).not.toHaveBeenCalled()
   client.defaults.adapter = originalAdapter
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -75,8 +76,6 @@ it.each(['success', 'failure'])('ignores old /me %s after login with identical t
   expect(store.user).toEqual(profile)
   expect(store.token).toBe('A')
   expect(store.isLoggedIn).toBe(true)
-  expect(localStorage.getItem('access_token')).toBe('A')
-  expect(localStorage.getItem('refresh_token')).toBe('rA')
   expect(interests.fetchIds).toHaveBeenCalledTimes(2)
   expect(interests.clear).not.toHaveBeenCalled()
   expect(dispatches).toHaveLength(5)
@@ -84,15 +83,13 @@ it.each(['success', 'failure'])('ignores old /me %s after login with identical t
   expect(redirect).not.toHaveBeenCalled()
 })
 
-it('populates the profile when login /me rotates the pair', async () => {
+it('populates the profile when login /me rotates the access token', async () => {
   mode = 'rotate'
   const store = await login()
   expect(axios.post).toHaveBeenCalledTimes(1)
   expect(dispatches[2]).toMatchObject({ url: '/api/v1/auth/me', authorization: 'bearer B' })
   expect(store.user).toEqual(profile)
   expect(interests.fetchIds).toHaveBeenCalledTimes(1)
-  expect(localStorage.getItem('access_token')).toBe('B')
-  expect(localStorage.getItem('refresh_token')).toBe('rB')
 })
 
 it.each(['rotate', 'offline'] as const)('clears local state on logout (%s)', async scenario => {
@@ -108,8 +105,6 @@ it.each(['rotate', 'offline'] as const)('clears local state on logout (%s)', asy
   expect(store.user).toBeNull()
   expect(store.token).toBeNull()
   expect(store.isLoggedIn).toBe(false)
-  expect(localStorage.getItem('access_token')).toBeNull()
-  expect(localStorage.getItem('refresh_token')).toBeNull()
   expect(interests.clear).toHaveBeenCalledTimes(1)
 })
 
@@ -118,6 +113,48 @@ it('invalidates the pre-logout session even if identical tokens return', async (
   const valid = captureAuthSession()
   expect(valid()).toBe(true)
   await store.logout()
-  for (const [key, value] of Object.entries(tokens)) localStorage.setItem(key, value)
+  await login()
   expect(valid()).toBe(false)
+})
+
+it('restores once across concurrent guards and subsequent navigation', async () => {
+  const store = useAuthStore()
+  await Promise.all([store.bootstrap(), store.bootstrap()])
+  await store.bootstrap()
+  expect(axios.post).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/auth\/refresh$/), undefined,
+    { withCredentials: true, headers: { 'X-CSRF-Guard': '1' } })
+  expect(store.token).toBe('B')
+  expect(store.user).toEqual(profile)
+  expect(dispatches).toHaveLength(1)
+})
+
+it.each([401, 503, 429, 0])('handles bootstrap failure %i', async status => {
+  vi.mocked(axios.post).mockRejectedValueOnce(status ? { response: { status } } : new Error('offline'))
+  const store = useAuthStore()
+  await store.bootstrap()
+  await store.bootstrap()
+  expect(axios.post).toHaveBeenCalledTimes(1)
+  expect(store.isLoggedIn).toBe(false)
+  expect(store.restoreFailed).toBe(status !== 401)
+  expect(dispatches).toHaveLength(0)
+  expect(redirect).not.toHaveBeenCalled()
+})
+
+it('waits for cookie rotation before logout and clears the rotated session', async () => {
+  const store = await login()
+  let finish!: () => void
+  vi.mocked(axios.post).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ data: { access_token: 'B', token_type: 'bearer' } })
+  }))
+  mode = 'rotate'
+  const pending = client.get('/protected')
+  await vi.waitFor(() => expect(axios.post).toHaveBeenCalledOnce())
+  const logout = store.logout()
+  await Promise.resolve()
+  expect(dispatches.some(d => d.url?.endsWith('/logout'))).toBe(false)
+  finish()
+  await Promise.all([pending, logout])
+  expect(dispatches).toContainEqual({ url: '/api/v1/auth/logout', authorization: 'bearer B', body: undefined })
+  expect(store.token).toBeNull()
+  expect(store.user).toBeNull()
 })

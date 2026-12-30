@@ -69,11 +69,12 @@ const router = createRouter({
 // 페이지 이동이 일어나기 전에 항상 실행됩니다
 // to: 이동할 페이지 / _from: 현재 페이지 (사용 안 해서 _ 접두사)
 // next: 이동을 최종 승인하는 함수
-router.beforeEach((to, _from, next) => {
+router.beforeEach(async (to, _from, next) => {
   // 라우터 가드 안에서 store를 사용할 때는
   // 반드시 beforeEach 내부에서 호출해야 합니다
   // (main.ts에서 pinia 등록 이후에 실행되도록)
   const authStore = useAuthStore()
+  await authStore.bootstrap()
 
   if (to.meta.requiresAuth && !authStore.isLoggedIn) {
     // 인증이 필요한 페이지인데 로그인이 안 된 경우
