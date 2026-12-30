@@ -5,7 +5,8 @@ import MovieListView from '../MovieListView.vue'
 import MovieCard from '../../components/MovieCard.vue'
 import type { Movie } from '../../types'
 
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
   useRouter: () => ({ push: vi.fn() }),
 }))
 
@@ -81,19 +82,25 @@ describe('MovieListView - stale response race guard', () => {
   })
 
   it('hides load-more once a page comes back shorter than the page size', async () => {
+    // v-show는 DOM에서 엘리먼트를 제거하지 않고 display:none만 거므로, exists()만으로는
+    // "처음부터 숨겨져 있던 버튼"과 "보였다가 숨겨진 버튼"을 구분할 수 없음 - 매번
+    // 감싼 div의 실제 display 값을 직접 확인함
+    const loadMoreWrapperDiv = () =>
+      wrapper.find('button[class*="bg-indigo-600"]').element.parentElement
+
     const fullPage = Array.from({ length: 20 }, (_, i) => makeMovie(i + 1, `영화${i + 1}`))
     mockedGetMovies.mockResolvedValueOnce(fullPage)
     const wrapper = mount(MovieListView, { shallow: true })
     await flushPromises()
 
-    expect(wrapper.find('button[class*="bg-indigo-600"]').exists()).toBe(true)
+    expect(loadMoreWrapperDiv()?.style.display).not.toBe('none')
+    expect(wrapper.findAllComponents(MovieCard)).toHaveLength(20)
 
     mockedGetMovies.mockResolvedValueOnce([makeMovie(21, '마지막 영화')]) // 20개 미만 -> 더 없음
     await wrapper.find('button[class*="bg-indigo-600"]').trigger('click')
     await flushPromises()
 
-    // v-show는 버튼을 감싼 div에 display:none을 건다
-    const wrapperDiv = wrapper.find('button[class*="bg-indigo-600"]').element.parentElement
-    expect(wrapperDiv?.style.display).toBe('none')
+    expect(wrapper.findAllComponents(MovieCard)).toHaveLength(21)
+    expect(loadMoreWrapperDiv()?.style.display).toBe('none')
   })
 })
