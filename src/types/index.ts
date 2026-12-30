@@ -13,7 +13,6 @@ export interface User {
 // 🔑 토큰 응답 (Token)
 export interface AuthToken {
   access_token: string
-  refresh_token: string      // 백엔드가 refresh_token도 줌
   token_type: string         // "bearer"
 }
 

@@ -1,4 +1,4 @@
-import apiClient from './client'
+import apiClient, { cookieConfig, pendingRefresh, captureAuthSession } from './client'
 import type { AuthToken,User } from '../types'
 
 // 회원 가입
@@ -19,33 +19,22 @@ export const login = async (data:{
     email: string
     password:string
 }): Promise<AuthToken> => {
-    const response = await apiClient.post<AuthToken>('/api/v1/auth/login',data)
+    const response = await apiClient.post<AuthToken>('/api/v1/auth/login', data, cookieConfig)
     return response.data
 }
 
-// 토큰 갱신
-// refresh token을 사용해 새로운 access token을 생성
-export const refreshToken = async (refresh_token: string): Promise<AuthToken> => {
-    const response = await apiClient.post<AuthToken>('api/v1/auth/refresh',{
-        refresh_token,
-    })
-    return response.data
-}
+export { refreshToken } from './client'
 
-// 내 정보 조회
 export const getMe = async (): Promise<User> => {
     const response = await apiClient.get<User>('/api/v1/auth/me')
     return response.data
 }
 
-// 로그아웃
-// 백엔드에 로그아웃 요청 (refresh_token도 함께 보내야 서버가 그것도 무효화함 -
-// 안 보내면 access token만 blacklist되고 refresh token은 만료 시한까지 유효하게 남음)
-// 클라이언트 토큰삭제 -> store에서 처리함
-
 export const logout = async (): Promise<void> => {
-    const refresh_token = localStorage.getItem('refresh_token')
-    await apiClient.post('/api/v1/auth/logout', refresh_token ? { refresh_token } : {})
+    // Wait for Set-Cookie before revoking the session.
+    const current = captureAuthSession()
+    await pendingRefresh()?.catch(() => undefined)
+    if (current()) await apiClient.post('/api/v1/auth/logout', undefined, cookieConfig)
 }
 
 // 비밀번호 재설정 요청 (이메일로 링크 발송) - 가입 여부와 무관하게 항상 같은
