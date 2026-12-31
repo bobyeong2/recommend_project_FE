@@ -23,6 +23,10 @@
     <p v-if="isLoading" class="text-text-muted text-sm mt-8">불러오는 중...</p>
     <p v-else-if="error" class="text-danger text-sm mt-8">{{ error }}</p>
 
+    <p v-if="ratingsError && !isLoading && !error" class="text-danger text-sm mt-4" role="alert">
+      {{ ratingsError }}
+      <button type="button" class="ml-2 underline" @click="retryRatings">다시 시도</button>
+    </p>
     <p v-if="saveError" class="text-danger text-sm mt-4" role="alert">{{ saveError }}</p>
 
     <div v-if="!isLoading && !error" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5 mt-6">
@@ -78,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import type { AxiosError } from 'axios'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Movie } from '../types'
@@ -109,30 +114,47 @@ const isReady = ref(false)
 
 const ratedCount = computed(() => Object.keys(myRatings.value).length)
 
+const ratingsError = ref('')
+
+const fetchRatings = async () => {
+  ratingsError.value = ''
+  try {
+    return await getMyRatings(0, 100)
+  } catch (e) {
+    if ((e as AxiosError)?.response?.status === 401) return []
+    ratingsError.value = '기존 평점을 불러오지 못했습니다'
+    return null
+  }
+}
+
+const applyRatings = (ratings: Awaited<ReturnType<typeof fetchRatings>>) => {
+  if (!ratings) return
+  const onboardingIds = new Set(movies.value.map((m) => m.id))
+  for (const r of ratings) {
+    if (onboardingIds.has(r.movie_id)) {
+      myRatings.value[r.movie_id] = r.rating
+      myRatingIds.value[r.movie_id] = r.id
+    }
+  }
+  isReady.value = true
+}
+
+const retryRatings = async () => {
+  applyRatings(await fetchRatings())
+}
+
 const fetchMovies = async () => {
   isLoading.value = true
   error.value = ''
   try {
-    const [movieList, ratings] = await Promise.all([
-      getOnboardingMovies(),
-      // 비로그인 등으로 실패해도 영화 목록 자체는 보여줌 (평점만 못 채움)
-      getMyRatings(0, 100).catch(() => []),
-    ])
+    const [movieList, ratings] = await Promise.all([getOnboardingMovies(), fetchRatings()])
     movies.value = movieList
-
-    const onboardingIds = new Set(movieList.map((m) => m.id))
-    for (const r of ratings) {
-      if (onboardingIds.has(r.movie_id)) {
-        myRatings.value[r.movie_id] = r.rating
-        myRatingIds.value[r.movie_id] = r.id
-      }
-    }
+    applyRatings(ratings)
   } catch (e) {
     console.error('온보딩 영화 로드 실패:', e)
     error.value = '영화를 불러오지 못했습니다'
   } finally {
     isLoading.value = false
-    isReady.value = true
   }
 }
 
