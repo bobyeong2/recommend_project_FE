@@ -2,6 +2,8 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import OnboardingView from './OnboardingView.vue'
+import { getMyRatings } from '../api/ratings'
+import { getOnboardingMovies } from '../api/movies'
 
 const { push, createRating, updateRating } = vi.hoisted(() => ({
   push: vi.fn(), createRating: vi.fn(), updateRating: vi.fn(),
@@ -11,11 +13,11 @@ vi.mock('../stores/recommendation', () => ({
   useRecommendStore: () => ({ markNeedsRefresh: vi.fn() }),
 }))
 vi.mock('../api/movies', () => ({
-  getOnboardingMovies: async () => [{ id: 1, title: 'A' }, { id: 2, title: 'B' }],
+  getOnboardingMovies: vi.fn(async () => [{ id: 1, title: 'A' }, { id: 2, title: 'B' }]),
 }))
 vi.mock('../api/ratings', () => ({
   createRating, updateRating,
-  getMyRatings: async () => [{ id: 42, movie_id: 2, rating: 4 }],
+  getMyRatings: vi.fn(async () => [{ id: 42, movie_id: 2, rating: 4 }]),
 }))
 
 enableAutoUnmount(afterEach)
@@ -42,6 +44,32 @@ async function openView() {
     rateB: view.get('button[aria-label="B 10점 주기"]'),
   }
 }
+
+it('shows empty enabled stars without an alert on 401', async () => {
+  vi.mocked(getMyRatings).mockRejectedValueOnce({ response: { status: 401 } })
+  const { view, rateB } = await openView()
+  expect(view.find('[role="alert"]').exists()).toBe(false)
+  expect(view.text()).toContain('0/2개 평가함')
+  expect(rateB.attributes('disabled')).toBeUndefined()
+})
+
+it.each([new Error('offline'), { response: { status: 503 } }])(
+  'keeps movies visible and retries only ratings after %o',
+  async failure => {
+    vi.mocked(getMyRatings).mockRejectedValueOnce(failure)
+    const { view, rateB } = await openView()
+    expect(view.get('[role="alert"]').text()).toContain('기존 평점')
+    expect(rateB.attributes('disabled')).toBeDefined()
+    await view.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(getOnboardingMovies).toHaveBeenCalledTimes(1)
+    expect(getMyRatings).toHaveBeenCalledTimes(2)
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    expect(view.get('button[aria-label="B 4점 주기"]').text()).toBe('★')
+    await rateB.trigger('click')
+    expect(updateRating).toHaveBeenCalledWith(42, 10)
+  },
+)
 
 it('waits for both a new rating and an edit before leaving onboarding', async () => {
   const first = pendingSave()
