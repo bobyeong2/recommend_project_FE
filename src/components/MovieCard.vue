@@ -1,5 +1,11 @@
 <template>
-  <div class="group relative bg-surface-raised rounded-xl overflow-hidden cursor-pointer border border-border-subtle hover:border-accent-dim transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-accent/5">
+  <div
+    role="button"
+    tabindex="0"
+    @keydown.enter.self="activateCard($event)"
+    @keydown.space.self="activateCard($event)"
+    class="group relative bg-surface-raised rounded-xl overflow-hidden cursor-pointer border border-border-subtle hover:border-accent-dim transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-accent/5"
+  >
 
     <!-- Poster -->
     <div class="aspect-[2/3] bg-surface-overlay overflow-hidden">
@@ -39,6 +45,7 @@
 </template>
 
 <script setup lang="ts">
+import { activateCard } from './activateCard'
 import type { Movie } from '../types'
 
 defineProps<{
