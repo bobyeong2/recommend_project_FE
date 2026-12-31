@@ -1,0 +1,68 @@
+name: Cross-repository E2E
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auth:
+    name: Auth E2E (Chromium + backend main)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      MYSQL_DATABASE: bob_movie_db_test
+      MYSQL_USER: e2e
+      MYSQL_PASSWORD: fakeMysqlOnly42
+      MYSQL_ROOT_PASSWORD: fakeRootOnly42
+      REDIS_PASSWORD: fakeRedisOnly42
+      GRAFANA_ADMIN_PASSWORD: fakeGrafanaOnly42
+      SECRET_KEY: test-secret-key-for-ci-only-padded-to-32-chars-min
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: frontend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: bobyeong2/recommend_project
+          ref: main
+          path: backend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start FastAPI, MySQL and Redis and migrate the empty database
+        working-directory: backend
+        run: |
+          cat > docker-compose.override.yml <<'EOF'
+          services:
+            app:
+              environment:
+                SKIP_MODEL_LOAD: "true"
+          EOF
+          docker compose up -d --build --wait --wait-timeout 180 app
+          docker compose exec -T app alembic upgrade head
+          curl -fsS http://localhost:8000/ready
+      - name: Build, preview and test frontend against backend main
+        run: npm run test:e2e
+      - name: Show backend diagnostics
+        if: failure()
+        working-directory: backend
+        run: docker compose logs --tail 100 app mysql redis
+      - name: Remove disposable stack
+        if: always()
+        working-directory: backend
+        run: docker compose down -v
