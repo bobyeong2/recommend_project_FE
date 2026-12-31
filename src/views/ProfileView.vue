@@ -91,15 +91,16 @@
     <p v-if="isRatingsLoading" class="text-text-muted text-sm">불러오는 중...</p>
     <p v-else-if="!ratingHistory.length" class="text-text-muted text-sm">아직 등록한 평점이 없습니다</p>
     <div v-else class="bg-surface-raised border border-border-subtle rounded-2xl divide-y divide-border-subtle">
-      <div
+      <button
+        type="button"
         v-for="item in ratingHistory"
         :key="item.id"
-        class="flex items-center justify-between px-5 py-3.5 cursor-pointer hover:bg-surface-overlay"
+        class="flex w-full items-center justify-between px-5 py-3.5 cursor-pointer hover:bg-surface-overlay"
         @click="goToMovie(item.movie_id)"
       >
         <span class="text-sm text-text-primary truncate">{{ item.movie_title }}</span>
         <span class="text-accent font-semibold text-sm flex-shrink-0 ml-4">{{ item.rating }} / 10</span>
-      </div>
+      </button>
     </div>
   </section>
   </div>

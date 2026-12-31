@@ -30,3 +30,23 @@ it.each([
   }
   if (strategy !== 'popular') expect(text).not.toMatch(/\d/)
 })
+
+it.each(['click', 'keydown.enter', 'keydown.space'])('opens detail once on %s and isolates dismissal', async (event) => {
+  const onClick = vi.fn()
+  const item = {
+    movie_id: 1, title: 'Arrival', predicted_rating: 8.76, genres: null,
+    strategy: 'popular', reason: 'New release',
+  }
+  const card = mount(RecommendCard, { props: { item }, attrs: { onClick } })
+  expect(card.attributes('role')).toBe('button')
+  expect(card.attributes('tabindex')).toBe('0')
+  await card.trigger(event)
+  expect(onClick).toHaveBeenCalledTimes(1)
+
+  const dismiss = card.get('button')
+  await dismiss.trigger('keydown.enter')
+  await dismiss.trigger('keydown.space')
+  await dismiss.trigger('click')
+  expect(card.emitted('dismissed')).toEqual([[item.movie_id]])
+  expect(onClick).toHaveBeenCalledTimes(1)
+})

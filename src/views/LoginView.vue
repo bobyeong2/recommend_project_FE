@@ -22,8 +22,9 @@
         <form @submit.prevent="handleSubmit">
 
           <div class="mb-4">
-            <label class="block text-xs font-medium text-text-secondary mb-1.5">이메일</label>
+            <label for="login-email" class="block text-xs font-medium text-text-secondary mb-1.5">이메일</label>
             <input
+              id="login-email"
               v-model="email"
               type="email"
               placeholder="example@email.com"
@@ -33,12 +34,13 @@
 
           <div class="mb-6">
             <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-xs font-medium text-text-secondary">비밀번호</label>
+              <label for="login-password" class="block text-xs font-medium text-text-secondary">비밀번호</label>
               <RouterLink to="/forgot-password" class="text-xs text-text-muted hover:text-accent">
                 비밀번호를 잊으셨나요?
               </RouterLink>
             </div>
             <input
+              id="login-password"
               v-model="password"
               type="password"
               placeholder="비밀번호를 입력하세요"

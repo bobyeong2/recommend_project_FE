@@ -1,5 +1,9 @@
 <template>
   <div
+    :role="item.movie_id ? 'button' : undefined"
+    :tabindex="item.movie_id ? 0 : undefined"
+    @keydown.enter.self="item.movie_id && activateCard($event)"
+    @keydown.space.self="item.movie_id && activateCard($event)"
     class="relative bg-surface-raised rounded-xl overflow-hidden border border-border-subtle transition-all duration-300 w-40 flex-shrink-0"
     :class="{ 'group cursor-pointer hover:border-accent-dim hover:-translate-y-1 hover:shadow-lg hover:shadow-accent/5': item.movie_id }"
   >
@@ -45,6 +49,7 @@
 </template>
 
 <script setup lang="ts">
+import { activateCard } from './activateCard'
 import { ref } from 'vue'
 import type { TrendingItem } from '../types'
 

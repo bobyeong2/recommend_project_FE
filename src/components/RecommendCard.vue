@@ -1,5 +1,11 @@
 <template>
-  <div class="relative min-w-[180px] max-w-[180px] flex-shrink-0 bg-surface-raised rounded-xl overflow-hidden cursor-pointer border border-border-subtle hover:border-accent-dim transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-accent/5">
+  <div
+    role="button"
+    tabindex="0"
+    @keydown.enter.self="activateCard($event)"
+    @keydown.space.self="activateCard($event)"
+    class="relative min-w-[180px] max-w-[180px] flex-shrink-0 bg-surface-raised rounded-xl overflow-hidden cursor-pointer border border-border-subtle hover:border-accent-dim transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-accent/5"
+  >
 
     <button
       type="button"
@@ -36,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { activateCard } from './activateCard'
 import { computed } from 'vue'
 import { useNotInterestedStore } from '../stores/notInterested'
 import type { RecommendationItem } from '../types'
