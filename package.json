@@ -22,7 +22,7 @@
     "@types/node": "^24.10.1",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vue/test-utils": "^2.4.6",
-    "@vue/tsconfig": "^0.8.1",
+    "@vue/tsconfig": "^0.9.1",
     "autoprefixer": "^10.4.27",
     "happy-dom": "^20.0.0",
     "postcss": "^8.5.6",
@@ -30,6 +30,6 @@
     "typescript": "~5.9.3",
     "vite": "^7.3.8",
     "vitest": "4.0.18",
-    "vue-tsc": "^3.1.5"
+    "vue-tsc": "^3.4.5"
   }
 }
