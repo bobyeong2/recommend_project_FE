@@ -28,3 +28,5 @@ dist-ssr
 *.sln
 *.sw?
 .vscode
+/test-results/
+/playwright-report/
