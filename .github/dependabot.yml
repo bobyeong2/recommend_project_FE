@@ -4,3 +4,26 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      vite-tooling:
+        applies-to: "version-updates"
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-vue"
+          - "@tailwindcss/vite"
+        update-types: ["major", "minor", "patch"]
+      typescript-tooling:
+        applies-to: "version-updates"
+        patterns:
+          - "typescript"
+          - "@vue/tsconfig"
+          - "vue-tsc"
+        update-types: ["major", "minor", "patch"]
+    ignore:
+      # Remove when @vue/tsconfig supports TypeScript beyond 5.x.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # Remove when @tailwindcss/vite's peer range includes Vite 8
+      # (confirmed still "^5.2.0 || ^6 || ^7" as of this check).
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
